@@ -16,29 +16,29 @@ public final class SqlStorage implements CurrencyStorage {
     public SqlStorage(SqlConnection sql, String currencyIdentifier) {
         this.currencyIdentifier = currencyIdentifier;
 
-        this.loadBalancesQuery = sql.query("SELECT uuid, balance, received_inactive FROM coin_balances WHERE currency = ?");
-        this.createAccountQuery = sql.query("INSERT INTO coin_balances (uuid, balance, currency) VALUES (?, ?, ?)");
+        this.loadBalancesQuery = sql.query("SELECT entity_uuid, balance, received_inactive FROM coin_balances WHERE currency = ?");
+        this.createAccountQuery = sql.query("INSERT INTO coin_balances (entity_uuid, balance, currency) VALUES (?, ?, ?)");
 
         this.withdrawQuery = sql.query("""
-            INSERT INTO coin_balances (uuid, currency, balance)
+            INSERT INTO coin_balances (entity_uuid, currency, balance)
             VALUES (?, ?, ?)
             ON DUPLICATE KEY UPDATE balance = balance - ?"""
         );
 
         this.depositQuery = sql.query("""
-            INSERT INTO coin_balances (uuid, currency, balance)
+            INSERT INTO coin_balances (entity_uuid, currency, balance)
             VALUES (?, ?, ?)
             ON DUPLICATE KEY UPDATE balance = balance + ?"""
         );
 
         this.addInactiveCoinsQuery = sql.query("""
-            INSERT INTO coin_balances (uuid, currency, received_inactive)
+            INSERT INTO coin_balances (entity_uuid, currency, received_inactive)
             VALUES (?, ?, ?)
             ON DUPLICATE KEY UPDATE received_inactive = received_inactive + ?"""
         );
 
         this.resetInactiveCoinsQuery = sql.query("""
-            INSERT INTO coin_balances (uuid, currency, received_inactive)
+            INSERT INTO coin_balances (entity_uuid, currency, received_inactive)
             VALUES (?, ?, 0)
             ON DUPLICATE KEY UPDATE received_inactive = 0"""
         );
@@ -51,7 +51,7 @@ public final class SqlStorage implements CurrencyStorage {
         loadBalancesQuery.bind(currencyIdentifier).executeQuery(data -> {
             List<BalanceData> balanceData = new ArrayList<>();
             while (data.next()) {
-                String rawUuid = data.getString("uuid");
+                String rawUuid = data.getString("entity_uuid");
                 if (rawUuid == null) {
                     continue;
                 }

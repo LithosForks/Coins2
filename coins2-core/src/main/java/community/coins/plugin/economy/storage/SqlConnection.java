@@ -71,7 +71,7 @@ public final class SqlConnection {
 
         // queue it to the executor right after a connection is attempted to be opened
         //  so that it is the very first thing to execute after connection opening
-        createCoinBalancesTable();
+//        createCoinBalancesTable();
     }
 
     private void createCoinBalancesTable() {

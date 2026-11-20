@@ -10,3 +10,6 @@ dependencies:
     'Vault':
       load: BEFORE
       required: false
+    'server-dependencies':
+      load: BEFORE
+      required: true
