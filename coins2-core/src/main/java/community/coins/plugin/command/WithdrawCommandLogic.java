@@ -5,9 +5,10 @@ import community.coins.plugin.coin.DefinedCoin;
 import community.coins.plugin.config.ConfigService;
 import community.coins.plugin.config.ConfigWarns;
 import community.coins.plugin.economy.DefinedCurrency;
-import community.coins.plugin.language.EntryReplacement;
 import community.coins.plugin.language.Language;
 import community.coins.plugin.util.ComponentUtil;
+import community.coins.plugin.util.Filler;
+import community.coins.plugin.util.MessagePosition;
 import community.coins.plugin.util.Util;
 import net.kyori.adventure.text.Component;
 import org.bukkit.command.CommandSender;
@@ -35,21 +36,28 @@ public abstract class WithdrawCommandLogic extends CommandLogic {
         super(coins, defined);
     }
 
-    protected static final EntryReplacement FILL_AMOUNT = new EntryReplacement("amount");
-    protected static final EntryReplacement FILL_TYPE = new EntryReplacement("type");
-    private static final EntryReplacement.Filled FILL_MIN_1 = new EntryReplacement("min").filled(1);
-    private static final EntryReplacement FILL_MAX = new EntryReplacement("max");
-    private static final EntryReplacement FILL_COIN = new EntryReplacement("coin");
-    private static final EntryReplacement FILL_PRICE = new EntryReplacement("price");
-
     private final Set<UUID> disabledWorldUuids = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean allowDecimals = new AtomicBoolean(false);
     private final AtomicReference<Component> itemName =  new AtomicReference<>();
     private final TreeMap<Long, DefinedCoin> coinValues = new TreeMap<>();
     private final Set<Action> depositActions = ConcurrentHashMap.newKeySet();
+    private final AtomicReference<Component> actionMessage = new AtomicReference<>();
+    private final AtomicReference<MessagePosition> actionPosition = new AtomicReference<>();
 
     @Override
     public boolean parseConfig(ConfigWarns.Named warns, ConfigurationSection section, ConfigService service) {
+        // deposit-actions
+        depositActions.clear();
+        for (String actionString : section.getStringList("deposit-actions")) {
+            try {
+                Action action = Action.valueOf(actionString.toUpperCase());
+                depositActions.add(action);
+            }
+            catch (IllegalArgumentException _) {
+                warns.warn("Deposit action '%s' to use for command '%s' does not exist.".formatted(actionString, defined.getName()));
+            }
+        }
+
         // disabled-worlds
         disabledWorldUuids.clear();
         for (String worldName : section.getStringList("disabled-worlds")) {
@@ -66,6 +74,17 @@ public abstract class WithdrawCommandLogic extends CommandLogic {
 
         // item-name
         itemName.set(ComponentUtil.parse(section.getString("item-name", "<var>{value} {coin.name}")));
+
+        // message, position
+        String rawMessage = section.getString("message");
+        if (rawMessage == null) {
+            actionMessage.set(null);
+            actionPosition.set(null);
+        }
+        else {
+            actionMessage.set(ComponentUtil.parse(rawMessage));
+            actionPosition.set(Util.getEnum(MessagePosition.class, section.getString("position"), MessagePosition.ACTIONBAR));
+        }
 
         // coins
         ConfigurationSection coinsSection = section.getConfigurationSection("coins");
@@ -91,26 +110,12 @@ public abstract class WithdrawCommandLogic extends CommandLogic {
             return false;
         }
 
-        // deposit-actions
-        depositActions.clear();
-        for (String actionString : section.getStringList("deposit-actions")) {
-            try {
-                Action action = Action.valueOf(actionString.toUpperCase());
-                depositActions.add(action);
-            }
-            catch (IllegalArgumentException _) {
-                warns.warn("Deposit action '%s' to use for command '%s' does not exist.".formatted(actionString, defined.getName()));
-            }
-        }
-
         return true;
     }
 
-    private static final EntryReplacement FILL_COMMAND = new EntryReplacement("command");
-
     public void sendHelpMessage(CommandSender sender) {
         coins.sendMessage(sender, Language.COMMAND_INCOMPLETE.with(
-            FILL_COMMAND.filled("/withdraw (%s) (%s)".formatted(Language.WORD_VALUE, Language.WORD_AMOUNT))
+            Filler.COMMAND.filled("/withdraw (%s) (%s)".formatted(Language.WORD_VALUE, Language.WORD_AMOUNT))
         ));
     }
 
@@ -131,7 +136,7 @@ public abstract class WithdrawCommandLogic extends CommandLogic {
         if (entry == null || roundedValue <= 0) {
             long max = coinValues.lastKey(); // get the highest entry, which is the limit
             coins.sendMessage(sender, Language.COMMAND_INVALID_RANGE.with(
-                FILL_TYPE.filled(Language.WORD_VALUE), FILL_MIN_1, FILL_MAX.filled(max)
+                Filler.TYPE.filled(Language.WORD_VALUE), Filler.MIN_1, Filler.MAX.filled(max)
             ));
             return;
         }
@@ -145,7 +150,7 @@ public abstract class WithdrawCommandLogic extends CommandLogic {
 
         if (meta == null || amount > 64) {
             coins.sendMessage(sender, Language.COMMAND_INVALID_RANGE.with(
-                FILL_TYPE.filled(Language.WORD_AMOUNT), FILL_MIN_1, FILL_MAX.filled(64)
+                Filler.TYPE.filled(Language.WORD_AMOUNT), Filler.MIN_1, Filler.MAX.filled(64)
             ));
             return;
         }
@@ -180,9 +185,19 @@ public abstract class WithdrawCommandLogic extends CommandLogic {
 
             if (transaction.withdraw(player.getUniqueId(), cost)) {
                 coins.getScheduler().runEntityTask(player, () -> player.getInventory().addItem(item));
+
+                Component formatted = currency.getFormatMessage(cost);
                 coins.sendMessage(sender, Language.WITHDRAW_GIVE.with(
-                    FILL_AMOUNT.filled(amount), FILL_COIN.filled(name), FILL_PRICE.filled(currency.getFormatMessage(cost))
+                    Filler.AMOUNT.filled(amount), Filler.COIN.filled(name), Filler.PRICE.filled(formatted)
                 ));
+
+                // send an action message if configured, usually in the action bar
+                if (actionMessage.get() != null && actionPosition.get() != null) {
+                    Component message = actionMessage.get()
+                        .replaceText(builder -> builder.matchLiteral("{currency.format}").replacement(formatted))
+                        .replaceText(builder -> builder.matchLiteral("{amount}").replacement(currency.getDecimalFormatted(cost)));
+                    coins.sendMessage(sender, actionPosition.get(), message);
+                }
             }
             else {
                 coins.sendMessage(sender, Language.TRANSACTION_FAIL);

@@ -4,6 +4,7 @@ import community.coins.plugin.CoinsCore;
 import community.coins.plugin.drops.CoinDropAction;
 import community.coins.plugin.drops.DefinedDrop;
 import community.coins.plugin.economy.DepositType;
+import community.coins.plugin.event.DropCoinsEvent;
 import community.coins.plugin.type.EventTypeService;
 import community.coins.plugin.type.filter.EventFilterForm;
 import community.coins.plugin.type.filter.FilterContract;
@@ -99,6 +100,16 @@ public abstract class EventType implements Listener {
             for (CoinDropAction action : actions) {
                 DepositType depositType = action.getDefinedDrop().getDepositType();
                 Entity initiator = action.getFilter().getInitiatorEntity(); // can be null if 'any'
+                String dropIdentifier = action.getDefinedDrop().getIdentifier();
+
+                DropCoinsEvent registerEvent = new DropCoinsEvent(
+                    identifier, action.getCoinItems(), dropLocation, depositType, initiator, dropIdentifier
+                );
+
+                coins.getServer().getPluginManager().callEvent(registerEvent);
+                if (registerEvent.isCancelled()) {
+                    return;
+                }
 
                 for (ItemStack coin : action.getCoinItems()) {
                     if (depositType == DepositType.BALANCE && initiator instanceof Player player) {

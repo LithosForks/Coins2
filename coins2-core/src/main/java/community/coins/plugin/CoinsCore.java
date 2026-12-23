@@ -42,7 +42,6 @@ import java.util.logging.Level;
  */
 public abstract class CoinsCore extends JavaPlugin {
     // todo move VaultEconomyProvider to onLoad?
-    // todo configurable colors for primary, var, error, etc.
     // todo add a 'physical' economy/currency (see EconomyService)
     // todo create file if no cached content was found (FileStorage#modifyFile)
     // todo drop-each-coin in DefinedDrop#generateCoinAction
@@ -124,7 +123,7 @@ public abstract class CoinsCore extends JavaPlugin {
     }
 
     private static final Title.Times TITLE_DURATION = Title.Times.times(
-        Duration.ofMillis(500), Duration.ofSeconds(3), Duration.ofMillis(500)
+        Duration.ofMillis(200), Duration.ofSeconds(2), Duration.ofMillis(500)
     );
 
     public void sendMessage(CommandSender sender, MessagePosition position, Component component) {
